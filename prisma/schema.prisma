@@ -1,0 +1,88 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String   @id @default(cuid())
+  farcasterFid  String?  @unique
+  address       String?  @unique
+  username      String?
+  displayName   String?
+  anonymousId   String?  // Temporary random identifier for anonymous mode
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  messages      Message[]
+  reactions     Reaction[]
+  rewards       Reward[]
+
+  @@index([farcasterFid])
+  @@index([address])
+}
+
+model Message {
+  id            String   @id @default(cuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  audioUrl      String   // URL to the audio file (stored in Supabase Storage)
+  duration      Int      // Duration in seconds (max 10)
+  isAnonymous   Boolean  @default(false)
+  anonymousId   String?  // Display name for anonymous messages
+  transactionHash String? // Transaction hash for token burn
+  burnAmount    String?  // Amount of $Bla tokens burned
+  createdAt     DateTime @default(now())
+
+  reactions     Reaction[]
+  rewards       Reward[]
+
+  @@index([userId])
+  @@index([createdAt])
+  @@index([isAnonymous])
+}
+
+model Reaction {
+  id        String   @id @default(cuid())
+  messageId String
+  message   Message  @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  emoji     String   // Emoji character (e.g., "😭", "🔥", "💩", "🤡")
+  isPositive Boolean  @default(true) // Whether this is a positive reaction
+  createdAt DateTime @default(now())
+
+  @@unique([messageId, userId, emoji]) // One user can only react once per emoji per message
+  @@index([messageId])
+  @@index([userId])
+  @@index([isPositive])
+}
+
+model Reward {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messageId String?
+  message   Message? @relation(fields: [messageId], references: [id], onDelete: SetNull)
+  amount    String   // Amount of $Bla tokens (as string to handle large numbers)
+  type      RewardType
+  transactionHash String?
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([messageId])
+  @@index([type])
+  @@index([createdAt])
+}
+
+enum RewardType {
+  POPULAR_MESSAGE  // Reward for popular message (Y+ positive emojis)
+  REACTION         // Reward for leaving a reaction
+}
+
